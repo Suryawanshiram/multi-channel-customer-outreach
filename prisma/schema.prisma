@@ -1,0 +1,177 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  name          String?
+  avatar        String?
+  role          Role      @default(MEMBER)
+  team          Team?     @relation("TeamOwner")
+  teamId        String?
+  teamMembers   Team[]    @relation("TeamMembers")
+  messages      Message[]
+  notes         Note[]
+  contacts      Contact[]
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([teamId])
+}
+
+model Team {
+  id            String    @id @default(cuid())
+  name          String
+  ownerId       String
+  owner         User      @relation("TeamOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  members       User[]    @relation("TeamMembers")
+  contacts      Contact[]
+  messages      Message[]
+  threads       Thread[]
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([ownerId])
+}
+
+model Contact {
+  id            String    @id @default(cuid())
+  name          String
+  email         String?
+  phone         String?
+  avatar        String?
+  teamId        String
+  team          Team      @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  createdById   String
+  createdBy     User      @relation(fields: [createdById], references: [id])
+  threads       Thread[]
+  metadata      Json?
+  lastMessageAt DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@unique([teamId, email, phone])
+  @@index([teamId])
+  @@index([createdById])
+}
+
+model Thread {
+  id            String    @id @default(cuid())
+  contactId     String
+  contact       Contact   @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  teamId        String
+  team          Team      @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  channel       Channel   @default(SMS)
+  subject       String?
+  status        ThreadStatus @default(ACTIVE)
+  messages      Message[]
+  notes         Note[]
+  assignedTo    String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@unique([contactId, channel])
+  @@index([teamId])
+  @@index([contactId])
+}
+
+model Message {
+  id            String    @id @default(cuid())
+  threadId      String
+  thread        Thread    @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  teamId        String
+  team          Team      @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  senderId      String
+  sender        User      @relation(fields: [senderId], references: [id])
+  content       String
+  channel       Channel
+  externalId    String?   @unique
+  status        MessageStatus @default(PENDING)
+  attachments   String[]  @default([])
+  metadata      Json?
+  readAt        DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([threadId])
+  @@index([teamId])
+  @@index([senderId])
+  @@index([createdAt])
+}
+
+model Note {
+  id            String    @id @default(cuid())
+  threadId      String
+  thread        Thread    @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  authorId      String
+  author        User      @relation(fields: [authorId], references: [id])
+  content       String
+  isPrivate     Boolean   @default(false)
+  mentions      String[]  @default([])
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([threadId])
+  @@index([authorId])
+}
+
+model ScheduledMessage {
+  id            String    @id @default(cuid())
+  threadId      String
+  contactId     String
+  channel       Channel
+  content       String
+  scheduledFor  DateTime
+  status        ScheduleStatus @default(PENDING)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([scheduledFor])
+  @@index([status])
+}
+
+enum Role {
+  OWNER
+  ADMIN
+  MEMBER
+  VIEWER
+}
+
+enum Channel {
+  SMS
+  WHATSAPP
+  EMAIL
+  TWITTER
+  FACEBOOK_MESSENGER
+}
+
+enum ThreadStatus {
+  ACTIVE
+  CLOSED
+  ARCHIVED
+  PENDING
+}
+
+enum MessageStatus {
+  PENDING
+  SENT
+  DELIVERED
+  READ
+  FAILED
+}
+
+enum ScheduleStatus {
+  PENDING
+  SENT
+  FAILED
+  CANCELLED
+}
